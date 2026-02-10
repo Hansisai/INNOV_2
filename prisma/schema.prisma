@@ -1,0 +1,60 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  password        String
+  name            String
+  role            String   @default("Admin")
+  department      String?  // Administration, Maintenance, IT, Security
+  emailNotifications Boolean @default(true)
+  pushNotifications  Boolean @default(true)
+  dailySummary       Boolean @default(false)
+  maintenanceUpdates Boolean @default(true)
+  theme            String?  // light, dark, system
+  compactMode      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+}
+
+model Complaint {
+  id          String   @id @default(cuid())
+  studentName String
+  issueType   String
+  description String
+  priority    String   // High, Medium, Low
+  status      String   @default("Pending") // Pending, In Progress, Resolved
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Classroom {
+  id           String  @id // e.g., "CR101"
+  name         String
+  block        String
+  department   String
+  capacity     Int
+  status       String  // Available, Occupied, Under Maintenance
+  currentClass String?
+}
+
+model Alert {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  urgency     String   // Critical, Warning, Info
+  type        String   // Power, Water, Network, etc.
+  location    String
+  postedBy    String
+  postedAt    DateTime @default(now()) // Using DateTime for storage, can format on retrieval
+  expiresAt   String   // Keeping as string for flexibility as per UI "Today, 5:00 PM" or could be DateTime
+}

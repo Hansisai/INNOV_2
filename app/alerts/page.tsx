@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { Header } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
@@ -31,83 +31,10 @@ import {
   Bell,
   Clock,
   MapPin,
+  Pencil,
+  Trash2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-
-const alerts = [
-  {
-    id: 1,
-    title: "Power Outage in Block B",
-    description:
-      "Scheduled maintenance will cause power outage in Block B from 2:00 PM to 5:00 PM today. Please save your work and prepare accordingly.",
-    urgency: "Critical",
-    type: "Power",
-    location: "Block B",
-    postedBy: "Admin",
-    postedAt: "2 hours ago",
-    expiresAt: "Today, 5:00 PM",
-  },
-  {
-    id: 2,
-    title: "Water Shutdown Notice",
-    description:
-      "Water supply will be temporarily suspended in Hostel Wing C for pipe repair work from 10:00 AM to 12:00 PM tomorrow.",
-    urgency: "Warning",
-    type: "Water",
-    location: "Hostel Wing C",
-    postedBy: "Maintenance Team",
-    postedAt: "5 hours ago",
-    expiresAt: "Tomorrow, 12:00 PM",
-  },
-  {
-    id: 3,
-    title: "Network Maintenance Scheduled",
-    description:
-      "Campus WiFi network will undergo scheduled maintenance this Saturday from 6:00 AM to 8:00 AM. Expect intermittent connectivity.",
-    urgency: "Info",
-    type: "Network",
-    location: "Entire Campus",
-    postedBy: "IT Department",
-    postedAt: "1 day ago",
-    expiresAt: "Saturday, 8:00 AM",
-  },
-  {
-    id: 4,
-    title: "Fire Drill Announcement",
-    description:
-      "A fire drill will be conducted on Friday at 11:00 AM. All students and staff must evacuate buildings and assemble at designated points.",
-    urgency: "Warning",
-    type: "Safety",
-    location: "Entire Campus",
-    postedBy: "Safety Officer",
-    postedAt: "2 days ago",
-    expiresAt: "Friday, 12:00 PM",
-  },
-  {
-    id: 5,
-    title: "Library Extended Hours",
-    description:
-      "The main library will have extended hours during exam week. Open from 7:00 AM to 12:00 AM from Monday to Friday.",
-    urgency: "Info",
-    type: "Announcement",
-    location: "Main Library",
-    postedBy: "Library Admin",
-    postedAt: "3 days ago",
-    expiresAt: "Next Friday",
-  },
-  {
-    id: 6,
-    title: "Parking Lot Closure",
-    description:
-      "Parking Lot C will be closed for resurfacing work from Monday to Wednesday. Please use alternative parking areas.",
-    urgency: "Info",
-    type: "Facility",
-    location: "Parking Lot C",
-    postedBy: "Facilities Manager",
-    postedAt: "4 days ago",
-    expiresAt: "Next Wednesday",
-  },
-]
 
 const urgencyConfig = {
   Critical: {
@@ -128,16 +55,123 @@ const urgencyConfig = {
     bgColor: "bg-primary/5",
     borderColor: "border-primary/30",
   },
+  Information: {
+    color: "bg-primary/10 text-primary border-primary/20",
+    icon: Info,
+    bgColor: "bg-primary/5",
+    borderColor: "border-primary/30",
+  },
 }
 
 export default function AlertsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [alerts, setAlerts] = useState([])
+  const [loading, setLoading] = useState(true)
   const [filterUrgency, setFilterUrgency] = useState("all")
 
-  const filteredAlerts =
-    filterUrgency === "all"
-      ? alerts
-      : alerts.filter((alert) => alert.urgency === filterUrgency)
+  const [editingAlert, setEditingAlert] = useState<{
+    id: number
+    title: string
+    urgency: string
+    type: string
+    location: string
+    description: string
+    expiresAt: string
+  } | null>(null)
+
+  const [formData, setFormData] = useState({
+    title: "",
+    urgency: "",
+    type: "",
+    location: "",
+    description: "",
+    expiresAt: "",
+  })
+
+  useEffect(() => {
+    fetchAlerts()
+  }, [filterUrgency])
+
+  const fetchAlerts = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (filterUrgency !== 'all') params.append('urgency', filterUrgency)
+
+      const res = await fetch(`/api/alerts?${params.toString()}`)
+      if (res.ok) {
+        const data = await res.json()
+        setAlerts(data)
+      }
+    } catch (error) {
+      console.error("Failed to fetch alerts", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { id, value } = e.target
+    setFormData(prev => ({ ...prev, [id]: value }))
+  }
+
+  const handleSelectChange = (id: string, value: string) => {
+    setFormData(prev => ({ ...prev, [id]: value }))
+  }
+
+  const handleSubmit = async () => {
+    try {
+      if (editingAlert) {
+        const res = await fetch("/api/alerts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: editingAlert.id, ...formData }),
+        })
+        if (res.ok) {
+          setIsDialogOpen(false)
+          setEditingAlert(null)
+          setFormData({ title: "", urgency: "", type: "", location: "", description: "", expiresAt: "" })
+          fetchAlerts()
+        }
+      } else {
+        const res = await fetch("/api/alerts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(formData),
+        })
+        if (res.ok) {
+          setIsDialogOpen(false)
+          setFormData({ title: "", urgency: "", type: "", location: "", description: "", expiresAt: "" })
+          fetchAlerts()
+        }
+      }
+    } catch (error) {
+      console.error("Failed to save alert", error)
+    }
+  }
+
+  const handleEdit = (alert: { id: number; title: string; urgency: string; type: string; location: string; description: string; expiresAt: string }) => {
+    setEditingAlert(alert)
+    setFormData({
+      title: alert.title,
+      urgency: alert.urgency,
+      type: alert.type,
+      location: alert.location,
+      description: alert.description,
+      expiresAt: alert.expiresAt,
+    })
+    setIsDialogOpen(true)
+  }
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("Are you sure you want to delete this alert?")) return
+    try {
+      const res = await fetch(`/api/alerts?id=${id}`, { method: "DELETE" })
+      if (res.ok) fetchAlerts()
+    } catch (error) {
+      console.error("Failed to delete alert", error)
+    }
+  }
 
   return (
     <DashboardLayout>
@@ -162,7 +196,14 @@ export default function AlertsPage() {
             </Select>
           </div>
 
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <Dialog
+            open={isDialogOpen}
+            onOpenChange={(open) => {
+              setIsDialogOpen(open)
+              if (!open) setEditingAlert(null)
+              if (open && !editingAlert) setFormData({ title: "", urgency: "", type: "", location: "", description: "", expiresAt: "" })
+            }}
+          >
             <DialogTrigger asChild>
               <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
                 <Plus className="h-4 w-4 mr-2" />
@@ -172,7 +213,7 @@ export default function AlertsPage() {
             <DialogContent className="bg-card border-border max-w-lg">
               <DialogHeader>
                 <DialogTitle className="text-foreground">
-                  Create New Alert
+                  {editingAlert ? "Edit Alert" : "Create New Alert"}
                 </DialogTitle>
                 <DialogDescription className="text-muted-foreground">
                   Post a new alert or announcement for the campus.
@@ -185,6 +226,8 @@ export default function AlertsPage() {
                   </Label>
                   <Input
                     id="title"
+                    value={formData.title}
+                    onChange={handleInputChange}
                     placeholder="Enter alert title"
                     className="bg-secondary border-border text-foreground"
                   />
@@ -194,14 +237,14 @@ export default function AlertsPage() {
                     <Label htmlFor="urgency" className="text-foreground">
                       Urgency Level
                     </Label>
-                    <Select>
+                    <Select onValueChange={(val) => handleSelectChange('urgency', val)}>
                       <SelectTrigger className="bg-secondary border-border text-foreground">
                         <SelectValue placeholder="Select urgency" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="critical">Critical</SelectItem>
-                        <SelectItem value="warning">Warning</SelectItem>
-                        <SelectItem value="info">Information</SelectItem>
+                        <SelectItem value="Critical">Critical</SelectItem>
+                        <SelectItem value="Warning">Warning</SelectItem>
+                        <SelectItem value="Info">Info</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -209,17 +252,17 @@ export default function AlertsPage() {
                     <Label htmlFor="type" className="text-foreground">
                       Alert Type
                     </Label>
-                    <Select>
+                    <Select onValueChange={(val) => handleSelectChange('type', val)}>
                       <SelectTrigger className="bg-secondary border-border text-foreground">
                         <SelectValue placeholder="Select type" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="power">Power</SelectItem>
-                        <SelectItem value="water">Water</SelectItem>
-                        <SelectItem value="network">Network</SelectItem>
-                        <SelectItem value="safety">Safety</SelectItem>
-                        <SelectItem value="facility">Facility</SelectItem>
-                        <SelectItem value="announcement">Announcement</SelectItem>
+                        <SelectItem value="Power">Power</SelectItem>
+                        <SelectItem value="Water">Water</SelectItem>
+                        <SelectItem value="Network">Network</SelectItem>
+                        <SelectItem value="Safety">Safety</SelectItem>
+                        <SelectItem value="Facility">Facility</SelectItem>
+                        <SelectItem value="Announcement">Announcement</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -230,7 +273,21 @@ export default function AlertsPage() {
                   </Label>
                   <Input
                     id="location"
+                    value={formData.location}
+                    onChange={handleInputChange}
                     placeholder="e.g., Block A, Entire Campus"
+                    className="bg-secondary border-border text-foreground"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="expiresAt" className="text-foreground">
+                    Expires At
+                  </Label>
+                  <Input
+                    id="expiresAt"
+                    value={formData.expiresAt}
+                    onChange={handleInputChange}
+                    placeholder="e.g., Today, 5:00 PM"
                     className="bg-secondary border-border text-foreground"
                   />
                 </div>
@@ -240,15 +297,17 @@ export default function AlertsPage() {
                   </Label>
                   <Textarea
                     id="description"
+                    value={formData.description}
+                    onChange={handleInputChange}
                     placeholder="Provide detailed information about the alert"
                     className="bg-secondary border-border text-foreground min-h-[100px]"
                   />
                 </div>
                 <Button
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                  onClick={() => setIsDialogOpen(false)}
+                  onClick={handleSubmit}
                 >
-                  Post Alert
+                  {editingAlert ? "Update Alert" : "Post Alert"}
                 </Button>
               </div>
             </DialogContent>
@@ -257,8 +316,10 @@ export default function AlertsPage() {
 
         {/* Alerts List */}
         <div className="space-y-4">
-          {filteredAlerts.map((alert) => {
-            const config = urgencyConfig[alert.urgency as keyof typeof urgencyConfig]
+          {loading ? (
+            <div className="text-center py-10">Loading alerts...</div>
+          ) : alerts.map((alert: any) => {
+            const config = urgencyConfig[alert.urgency as keyof typeof urgencyConfig] || urgencyConfig.Info
             const UrgencyIcon = config.icon
             return (
               <div
@@ -308,7 +369,7 @@ export default function AlertsPage() {
                         </div>
                         <div className="flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
-                          <span>{alert.postedAt}</span>
+                          <span>{new Date(alert.postedAt).toLocaleDateString()}</span>
                         </div>
                       </div>
                     </div>
@@ -317,6 +378,24 @@ export default function AlertsPage() {
                     <span className="text-xs text-muted-foreground">
                       Expires: {alert.expiresAt}
                     </span>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => handleEdit(alert)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        onClick={() => handleDelete(alert.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>

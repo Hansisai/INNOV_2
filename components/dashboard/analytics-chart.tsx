@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import {
   Area,
   AreaChart,
@@ -9,17 +10,25 @@ import {
   YAxis,
 } from "recharts"
 
-const data = [
-  { name: "Mon", complaints: 12, resolved: 10 },
-  { name: "Tue", complaints: 19, resolved: 15 },
-  { name: "Wed", complaints: 8, resolved: 12 },
-  { name: "Thu", complaints: 15, resolved: 14 },
-  { name: "Fri", complaints: 22, resolved: 18 },
-  { name: "Sat", complaints: 6, resolved: 8 },
-  { name: "Sun", complaints: 4, resolved: 5 },
+const fallbackData = [
+  { name: "Mon", complaints: 0, resolved: 0 },
+  { name: "Tue", complaints: 0, resolved: 0 },
+  { name: "Wed", complaints: 0, resolved: 0 },
+  { name: "Thu", complaints: 0, resolved: 0 },
+  { name: "Fri", complaints: 0, resolved: 0 },
+  { name: "Sat", complaints: 0, resolved: 0 },
+  { name: "Sun", complaints: 0, resolved: 0 },
 ]
 
 export function AnalyticsChart() {
+  const [data, setData] = useState(fallbackData)
+
+  useEffect(() => {
+    fetch("/api/analytics")
+      .then((res) => res.ok ? res.json() : fallbackData)
+      .then(setData)
+      .catch(() => setData(fallbackData))
+  }, [])
   return (
     <div className="rounded-xl bg-card border border-border p-5">
       <div className="flex items-center justify-between mb-6">

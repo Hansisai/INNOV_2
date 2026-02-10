@@ -1,9 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { Header } from "@/components/dashboard/header"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Select,
   SelectContent,
@@ -11,119 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Building2, Users, Clock, Wrench } from "lucide-react"
+import { Building2, Users, Clock, Wrench, Pencil } from "lucide-react"
 import { cn } from "@/lib/utils"
-
-const rooms = [
-  {
-    id: "CR101",
-    name: "Lecture Hall 1",
-    block: "Block A",
-    department: "Computer Science",
-    capacity: 120,
-    status: "Available",
-    currentClass: null,
-  },
-  {
-    id: "CR102",
-    name: "Computer Lab 1",
-    block: "Block A",
-    department: "Computer Science",
-    capacity: 60,
-    status: "Occupied",
-    currentClass: "Data Structures - Prof. Smith",
-  },
-  {
-    id: "CR103",
-    name: "Seminar Hall",
-    block: "Block A",
-    department: "General",
-    capacity: 200,
-    status: "Available",
-    currentClass: null,
-  },
-  {
-    id: "CR201",
-    name: "Physics Lab",
-    block: "Block B",
-    department: "Physics",
-    capacity: 40,
-    status: "Under Maintenance",
-    currentClass: null,
-  },
-  {
-    id: "CR202",
-    name: "Lecture Hall 2",
-    block: "Block B",
-    department: "Physics",
-    capacity: 80,
-    status: "Occupied",
-    currentClass: "Quantum Mechanics - Prof. Johnson",
-  },
-  {
-    id: "CR203",
-    name: "Tutorial Room 1",
-    block: "Block B",
-    department: "General",
-    capacity: 30,
-    status: "Available",
-    currentClass: null,
-  },
-  {
-    id: "CR301",
-    name: "Chemistry Lab",
-    block: "Block C",
-    department: "Chemistry",
-    capacity: 50,
-    status: "Occupied",
-    currentClass: "Organic Chemistry - Prof. Davis",
-  },
-  {
-    id: "CR302",
-    name: "Lecture Hall 3",
-    block: "Block C",
-    department: "Chemistry",
-    capacity: 100,
-    status: "Available",
-    currentClass: null,
-  },
-  {
-    id: "CR303",
-    name: "Conference Room",
-    block: "Block C",
-    department: "General",
-    capacity: 25,
-    status: "Under Maintenance",
-    currentClass: null,
-  },
-  {
-    id: "CR401",
-    name: "Computer Lab 2",
-    block: "Block D",
-    department: "Computer Science",
-    capacity: 45,
-    status: "Available",
-    currentClass: null,
-  },
-  {
-    id: "CR402",
-    name: "Electronics Lab",
-    block: "Block D",
-    department: "Electronics",
-    capacity: 35,
-    status: "Occupied",
-    currentClass: "Digital Circuits - Prof. Martinez",
-  },
-  {
-    id: "CR403",
-    name: "Workshop",
-    block: "Block D",
-    department: "Mechanical",
-    capacity: 40,
-    status: "Available",
-    currentClass: null,
-  },
-]
 
 const statusConfig = {
   Available: {
@@ -140,20 +37,79 @@ const statusConfig = {
   },
 }
 
+interface Classroom {
+  id: string
+  name: string
+  block: string
+  department: string
+  capacity: number
+  status: string
+  currentClass: string | null
+}
+
 export default function ClassroomsPage() {
+  const [classrooms, setClassrooms] = useState<Classroom[]>([])
+  const [loading, setLoading] = useState(true)
   const [blockFilter, setBlockFilter] = useState("all")
   const [departmentFilter, setDepartmentFilter] = useState("all")
+  const [editRoom, setEditRoom] = useState<Classroom | null>(null)
+  const [editStatus, setEditStatus] = useState("")
+  const [editCurrentClass, setEditCurrentClass] = useState("")
 
-  const filteredRooms = rooms.filter((room) => {
-    if (blockFilter !== "all" && room.block !== blockFilter) return false
-    if (departmentFilter !== "all" && room.department !== departmentFilter) return false
-    return true
-  })
+  useEffect(() => {
+    fetchClassrooms()
+  }, [blockFilter, departmentFilter])
+
+  const fetchClassrooms = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (blockFilter !== 'all') params.append('block', blockFilter)
+      if (departmentFilter !== 'all') params.append('department', departmentFilter)
+
+      const res = await fetch(`/api/classrooms?${params.toString()}`)
+      if (res.ok) {
+        const data = await res.json()
+        setClassrooms(data)
+      }
+    } catch (error) {
+      console.error("Failed to fetch classrooms", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleUpdateRoom = async () => {
+    if (!editRoom) return
+    try {
+      const res = await fetch("/api/classrooms", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editRoom.id,
+          status: editStatus || editRoom.status,
+          currentClass: editCurrentClass || null,
+        }),
+      })
+      if (res.ok) {
+        setEditRoom(null)
+        fetchClassrooms()
+      }
+    } catch (error) {
+      console.error("Failed to update classroom", error)
+    }
+  }
+
+  const openEdit = (room: Classroom) => {
+    setEditRoom(room)
+    setEditStatus(room.status)
+    setEditCurrentClass(room.currentClass || "")
+  }
 
   const stats = {
-    available: filteredRooms.filter((r) => r.status === "Available").length,
-    occupied: filteredRooms.filter((r) => r.status === "Occupied").length,
-    maintenance: filteredRooms.filter((r) => r.status === "Under Maintenance").length,
+    available: classrooms.filter((r: any) => r.status === "Available").length,
+    occupied: classrooms.filter((r: any) => r.status === "Occupied").length,
+    maintenance: classrooms.filter((r: any) => r.status === "Under Maintenance").length,
   }
 
   return (
@@ -217,7 +173,9 @@ export default function ClassroomsPage() {
 
         {/* Room Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredRooms.map((room) => {
+          {loading ? (
+            <div className="col-span-full text-center py-10">Loading classrooms...</div>
+          ) : classrooms.map((room) => {
             const config = statusConfig[room.status as keyof typeof statusConfig]
             const StatusIcon = config.icon
             return (
@@ -256,15 +214,64 @@ export default function ClassroomsPage() {
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border">
+                <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
                   <p className="text-xs text-muted-foreground">
                     Department: {room.department}
                   </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => openEdit(room)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
             )
           })}
         </div>
+
+        {/* Edit Classroom Modal */}
+        <Dialog open={!!editRoom} onOpenChange={() => setEditRoom(null)}>
+          <DialogContent className="bg-card border-border">
+            <DialogHeader>
+              <DialogTitle className="text-foreground">Edit Classroom</DialogTitle>
+            </DialogHeader>
+            {editRoom && (
+              <div className="space-y-4 pt-4">
+                <div>
+                  <p className="text-sm font-medium text-foreground mb-2">Status</p>
+                  <Select value={editStatus} onValueChange={setEditStatus}>
+                    <SelectTrigger className="bg-secondary border-border">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Available">Available</SelectItem>
+                      <SelectItem value="Occupied">Occupied</SelectItem>
+                      <SelectItem value="Under Maintenance">Under Maintenance</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-foreground mb-2">Current Class</p>
+                  <Input
+                    value={editCurrentClass}
+                    onChange={(e) => setEditCurrentClass(e.target.value)}
+                    placeholder="e.g., Data Structures - Prof. Smith"
+                    className="bg-secondary border-border"
+                  />
+                </div>
+                <Button
+                  className="w-full bg-primary text-primary-foreground"
+                  onClick={handleUpdateRoom}
+                >
+                  Save Changes
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   )

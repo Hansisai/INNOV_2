@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { DashboardLayout } from "@/components/dashboard/dashboard-layout"
 import { Header } from "@/components/dashboard/header"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -31,74 +37,8 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Eye, UserPlus } from "lucide-react"
+import { Plus, Eye } from "lucide-react"
 import { cn } from "@/lib/utils"
-
-const complaints = [
-  {
-    id: "CMP001",
-    studentName: "John Smith",
-    issueType: "Electricity",
-    description: "Power outage in Room 205",
-    priority: "High",
-    status: "Pending",
-    date: "2024-01-15",
-  },
-  {
-    id: "CMP002",
-    studentName: "Sarah Johnson",
-    issueType: "Network",
-    description: "WiFi not working in Library",
-    priority: "Medium",
-    status: "In Progress",
-    date: "2024-01-15",
-  },
-  {
-    id: "CMP003",
-    studentName: "Mike Brown",
-    issueType: "Water",
-    description: "Water leakage in Hostel Block C",
-    priority: "High",
-    status: "Pending",
-    date: "2024-01-14",
-  },
-  {
-    id: "CMP004",
-    studentName: "Emily Davis",
-    issueType: "AC/Ventilation",
-    description: "AC not cooling in Computer Lab 2",
-    priority: "Low",
-    status: "Resolved",
-    date: "2024-01-14",
-  },
-  {
-    id: "CMP005",
-    studentName: "James Wilson",
-    issueType: "Furniture",
-    description: "Broken chairs in Lecture Hall 3",
-    priority: "Medium",
-    status: "In Progress",
-    date: "2024-01-13",
-  },
-  {
-    id: "CMP006",
-    studentName: "Lisa Anderson",
-    issueType: "Electricity",
-    description: "Flickering lights in Cafeteria",
-    priority: "Low",
-    status: "Pending",
-    date: "2024-01-13",
-  },
-  {
-    id: "CMP007",
-    studentName: "David Martinez",
-    issueType: "Network",
-    description: "Ethernet port not working in Dorm 401",
-    priority: "Medium",
-    status: "Resolved",
-    date: "2024-01-12",
-  },
-]
 
 const priorityColors = {
   High: "bg-destructive/10 text-destructive border-destructive/20",
@@ -114,6 +54,97 @@ const statusColors = {
 
 export default function ComplaintsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [complaints, setComplaints] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [filterStatus, setFilterStatus] = useState("all")
+  const [filterType, setFilterType] = useState("all")
+
+  // Form state
+  const [formData, setFormData] = useState({
+    studentName: "",
+    issueType: "",
+    description: "",
+    priority: "",
+  })
+
+  useEffect(() => {
+    fetchComplaints()
+  }, [filterStatus, filterType])
+
+  const fetchComplaints = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (filterStatus !== 'all') params.append('status', filterStatus)
+      if (filterType !== 'all') params.append('type', filterType)
+
+      const res = await fetch(`/api/complaints?${params.toString()}`)
+      if (res.ok) {
+        const data = await res.json()
+        setComplaints(data)
+      }
+    } catch (error) {
+      console.error("Failed to fetch complaints", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const [detailComplaint, setDetailComplaint] = useState<{
+    id: string
+    studentName: string
+    issueType: string
+    description: string
+    priority: string
+    status: string
+    createdAt: string
+  } | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { id, value } = e.target
+    setFormData(prev => ({ ...prev, [id]: value }))
+  }
+
+  const handleSelectChange = (id: string, value: string) => {
+    setFormData(prev => ({ ...prev, [id]: value }))
+  }
+
+  const handleSubmit = async () => {
+    try {
+      const res = await fetch('/api/complaints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData)
+      })
+
+      if (res.ok) {
+        setIsDialogOpen(false)
+        setFormData({ studentName: "", issueType: "", description: "", priority: "" }) // Reset
+        fetchComplaints() // Refresh list
+      }
+    } catch (error) {
+      console.error("Failed to create complaint", error)
+    }
+  }
+
+  const handleStatusChange = async (complaintId: string, newStatus: string) => {
+    try {
+      const res = await fetch("/api/complaints", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: complaintId, status: newStatus }),
+      })
+      if (res.ok) fetchComplaints()
+    } catch (error) {
+      console.error("Failed to update status", error)
+    }
+  }
+
+  const openDetail = (complaint: (typeof complaints)[0]) => {
+    setDetailComplaint(complaint)
+    setDetailOpen(true)
+  }
 
   return (
     <DashboardLayout>
@@ -125,28 +156,28 @@ export default function ComplaintsPage() {
         {/* Actions Bar */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Select defaultValue="all">
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
               <SelectTrigger className="w-40 bg-secondary border-border text-foreground">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="in-progress">In Progress</SelectItem>
-                <SelectItem value="resolved">Resolved</SelectItem>
+                <SelectItem value="Pending">Pending</SelectItem>
+                <SelectItem value="In Progress">In Progress</SelectItem>
+                <SelectItem value="Resolved">Resolved</SelectItem>
               </SelectContent>
             </Select>
-            <Select defaultValue="all">
+            <Select value={filterType} onValueChange={setFilterType}>
               <SelectTrigger className="w-40 bg-secondary border-border text-foreground">
                 <SelectValue placeholder="Filter by type" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="electricity">Electricity</SelectItem>
-                <SelectItem value="water">Water</SelectItem>
-                <SelectItem value="network">Network</SelectItem>
-                <SelectItem value="ac">AC/Ventilation</SelectItem>
-                <SelectItem value="furniture">Furniture</SelectItem>
+                <SelectItem value="Electricity">Electricity</SelectItem>
+                <SelectItem value="Water">Water</SelectItem>
+                <SelectItem value="Network">Network</SelectItem>
+                <SelectItem value="AC/Ventilation">AC/Ventilation</SelectItem>
+                <SelectItem value="Furniture">Furniture</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -167,39 +198,41 @@ export default function ComplaintsPage() {
               </DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="name" className="text-foreground">Student Name</Label>
+                  <Label htmlFor="studentName" className="text-foreground">Student Name</Label>
                   <Input
-                    id="name"
+                    id="studentName"
+                    value={formData.studentName}
+                    onChange={handleInputChange}
                     placeholder="Enter your name"
                     className="bg-secondary border-border text-foreground"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="type" className="text-foreground">Issue Type</Label>
-                  <Select>
+                  <Label htmlFor="issueType" className="text-foreground">Issue Type</Label>
+                  <Select onValueChange={(val) => handleSelectChange('issueType', val)}>
                     <SelectTrigger className="bg-secondary border-border text-foreground">
                       <SelectValue placeholder="Select issue type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="electricity">Electricity</SelectItem>
-                      <SelectItem value="water">Water</SelectItem>
-                      <SelectItem value="network">Network</SelectItem>
-                      <SelectItem value="ac">AC/Ventilation</SelectItem>
-                      <SelectItem value="furniture">Furniture</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="Electricity">Electricity</SelectItem>
+                      <SelectItem value="Water">Water</SelectItem>
+                      <SelectItem value="Network">Network</SelectItem>
+                      <SelectItem value="AC/Ventilation">AC/Ventilation</SelectItem>
+                      <SelectItem value="Furniture">Furniture</SelectItem>
+                      <SelectItem value="Other">Other</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="priority" className="text-foreground">Priority</Label>
-                  <Select>
+                  <Select onValueChange={(val) => handleSelectChange('priority', val)}>
                     <SelectTrigger className="bg-secondary border-border text-foreground">
                       <SelectValue placeholder="Select priority" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="High">High</SelectItem>
+                      <SelectItem value="Medium">Medium</SelectItem>
+                      <SelectItem value="Low">Low</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -207,13 +240,15 @@ export default function ComplaintsPage() {
                   <Label htmlFor="description" className="text-foreground">Description</Label>
                   <Textarea
                     id="description"
+                    value={formData.description}
+                    onChange={handleInputChange}
                     placeholder="Describe the issue in detail"
                     className="bg-secondary border-border text-foreground min-h-[100px]"
                   />
                 </div>
                 <Button
                   className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                  onClick={() => setIsDialogOpen(false)}
+                  onClick={handleSubmit}
                 >
                   Submit Complaint
                 </Button>
@@ -237,7 +272,11 @@ export default function ComplaintsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {complaints.map((complaint) => (
+              {loading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-10">Loading...</TableCell>
+                </TableRow>
+              ) : complaints.map((complaint: any) => (
                 <TableRow key={complaint.id} className="border-border">
                   <TableCell className="font-medium text-foreground">
                     {complaint.id}
@@ -256,40 +295,129 @@ export default function ComplaintsPage() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "font-medium",
-                        statusColors[complaint.status as keyof typeof statusColors]
-                      )}
-                    >
-                      {complaint.status}
-                    </Badge>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button>
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "font-medium cursor-pointer hover:opacity-80",
+                              statusColors[complaint.status as keyof typeof statusColors]
+                            )}
+                          >
+                            {complaint.status}
+                          </Badge>
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent>
+                        <DropdownMenuItem onClick={() => handleStatusChange(complaint.id, "Pending")}>
+                          Pending
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusChange(complaint.id, "In Progress")}>
+                          In Progress
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusChange(complaint.id, "Resolved")}>
+                          Resolved
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{complaint.date}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {new Date(complaint.createdAt).toLocaleDateString()}
+                  </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                      >
-                        <UserPlus className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      onClick={() => openDetail(complaint)}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
+
+        {/* Complaint Detail Modal */}
+        <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+          <DialogContent className="bg-card border-border max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="text-foreground">Complaint Details</DialogTitle>
+              <DialogDescription className="text-muted-foreground">
+                Full complaint information
+              </DialogDescription>
+            </DialogHeader>
+            {detailComplaint && (
+              <div className="space-y-4 pt-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Student Name</p>
+                    <p className="font-medium text-foreground">{detailComplaint.studentName}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Issue Type</p>
+                    <p className="font-medium text-foreground">{detailComplaint.issueType}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Priority</p>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "font-medium",
+                        priorityColors[detailComplaint.priority as keyof typeof priorityColors]
+                      )}
+                    >
+                      {detailComplaint.priority}
+                    </Badge>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Status</p>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "font-medium",
+                        statusColors[detailComplaint.status as keyof typeof statusColors]
+                      )}
+                    >
+                      {detailComplaint.status}
+                    </Badge>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-xs text-muted-foreground">Description</p>
+                    <p className="text-foreground mt-1">{detailComplaint.description}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Submitted</p>
+                    <p className="text-foreground">
+                      {new Date(detailComplaint.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <Select
+                    value={detailComplaint.status}
+                    onValueChange={(v) => {
+                      handleStatusChange(detailComplaint.id, v)
+                      setDetailComplaint((prev) => prev ? { ...prev, status: v } : null)
+                    }}
+                  >
+                    <SelectTrigger className="w-40">
+                      <SelectValue placeholder="Update status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Pending">Pending</SelectItem>
+                      <SelectItem value="In Progress">In Progress</SelectItem>
+                      <SelectItem value="Resolved">Resolved</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   )
